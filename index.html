@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Cady Properties Map</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <style>
+        #map { height: 100vh; width: 100vw; }
+        body { margin: 0; padding: 0; }
+    </style>
+</head>
+<body>
+    <div id="login-overlay" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: white; z-index: 10000; display: flex; flex-direction: column; justify-content: center; align-items: center; font-family: sans-serif;">
+        <h2>Enter Passcode</h2>
+        <input type="password" id="passcode-input" style="padding: 8px; font-size: 16px;" />
+        <button id="passcode-submit" style="margin-top: 10px; padding: 8px 16px; font-size: 16px; cursor: pointer;">Submit</button>
+        <div id="passcode-error" style="color: red; margin-top: 10px; display: none;">Incorrect passcode. Try again.</div>
+    </div>
+    <div id="map"></div>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        document.getElementById('passcode-submit').addEventListener('click', () => {
+            if (document.getElementById('passcode-input').value === 'Flossie') {
+                document.getElementById('login-overlay').style.display = 'none';
+            } else {
+                document.getElementById('passcode-error').style.display = 'block';
+            }
+        });
+        document.getElementById('passcode-input').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') {
+                document.getElementById('passcode-submit').click();
+            }
+        });
+
+        const map = L.map('map').setView([47.43, -122.95], 11);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '© OpenStreetMap'
+        }).addTo(map);
+
+        const colors = {
+            "Cady Brothers": "blue",
+            "Cady Family": "red",
+            "Cady Tree Farm": "green"
+        };
+
+        fetch('properties_w_latlon.jsonl?t=' + new Date().getTime())
+            .then(response => response.text())
+            .then(text => {
+                const lines = text.trim().split('\n');
+                const properties = [];
+                lines.forEach(line => {
+                    if (!line) return;
+                    const prop = JSON.parse(line);
+                    if (prop.lat && prop.lon) {
+                        properties.push(prop);
+                    }
+                });
+
+                // Group by lat/lon
+                const grouped = {};
+                properties.forEach(prop => {
+                    const key = `${prop.lat},${prop.lon}`;
+                    if (!grouped[key]) grouped[key] = [];
+                    grouped[key].push(prop);
+                });
+
+                // Process each group
+                Object.values(grouped).forEach(group => {
+                    // Sort by identifier (natural sort)
+                    group.sort((a, b) => a.identifier.localeCompare(b.identifier, undefined, {numeric: true}));
+                    
+                    group.forEach((prop, index) => {
+                        let radius = prop.radius || 8;
+                        
+                        let entity = prop.business_entity;
+                        let color = "gray";
+                        for (let key in colors) {
+                            if (entity.includes(key)) {
+                                color = colors[key];
+                                break;
+                            }
+                        }
+
+                        // Offset duplicate lat/lons slightly south
+                        let lat = prop.lat - (index * 0.0003);
+                        let lon = prop.lon;
+
+                        L.circleMarker([lat, lon], {
+                            color: color,
+                            fillColor: color,
+                            fillOpacity: 0.7,
+                            radius: radius
+                        }).bindPopup(`
+                            <b>${prop.property_name || 'Property'}</b><br/>
+                            Entity: ${prop.business_entity}<br/>
+                            Address: ${prop.street_address}<br/>
+                            City: ${prop.city}<br/>
+                            ID: ${prop.identifier}
+                        `).addTo(map);
+                    });
+                });
+            });
+    </script>
+</body>
+</html>
